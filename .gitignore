@@ -1,0 +1,33 @@
+# Environment & secrets (NEVER commit .env)
+.env
+.env.*
+!.env.example
+
+# Virtual environments
+venv/
+.venv/
+ENV/
+
+# Python bytecode & tool caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Coverage artifacts
+.coverage
+.coverage.*
+cov_annotate/
+htmlcov/
+
+# Local runtime database & downloaded PDFs
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/raw_transcripts/*.pdf
+
+# OS / IDE files
+.DS_Store
+Thumbs.db

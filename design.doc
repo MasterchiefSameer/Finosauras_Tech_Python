@@ -1,0 +1,134 @@
+# System Design Document (design.doc)
+**Project**: Real-Time Indian Concall Transcript Ingestion, Extraction, Summarization & Streaming Pipeline  
+**Company Target**: Finosauras Tech Internship Assignment  
+
+---
+
+## 1. System Architecture Diagram
+
+```
++-----------------------------------------------------------------------------------+
+|                                  DATA SOURCES                                     |
+|     +-------------------------+                 +---------------------------+     |
+|     |  NSE Corporate Filings  |                 |   BSE Corporate Announce  |     |
+|     +------------+------------+                 +-------------+-------------+     |
++------------------|--------------------------------------------|-------------------+
+                   |                                            |
+                   v                                            v
++-----------------------------------------------------------------------------------+
+| STAGE 1: WATCHER & INGESTER (Async Poller Daemon)                                 |
+| - Session Handler (Cookie warming, Browser Headers, Exponential Backoff)         |
+| - Filter Engine (Matches Target Scrips & Keywords: "Transcript", "Concall")       |
+| - Deduplicator (SQLite hash registry: NSE symbol + BSE Scrip + Event Date)        |
+| - Downloader: Pulls PDF into local data/raw_transcripts/                          |
++-----------------------------------------------------------------------------------+
+                                           |
+                                           v
++-----------------------------------------------------------------------------------+
+| STAGE 2: EXTRACTOR & TEXT NORMALIZER                                              |
+| - PyMuPDF / pdfplumber parser                                                     |
+| - Layout cleaner (strips page numbers, headers/footers, disclaimers)              |
+| - Speaker segmentation ("Management:", "Moderator:", Analyst questions)          |
+| - Fallback: OCR Engine (Tesseract) for scanned/image-only PDFs                    |
++-----------------------------------------------------------------------------------+
+                                           |
+                                           v
++-----------------------------------------------------------------------------------+
+| STAGE 3: AI SUMMARIZER & SYNTHESIS ENGINE                                         |
+| - Context Manager (Large context single-pass or Map-Reduce for 40+ page calls)    |
+| - Pydantic Structured Output Enforcement (Strict JSON Schema)                     |
+| - Human-readable Markdown Generator (Tables, Highlighted Q&A, Guidance)           |
+| - Hallucination Guardrail (Grounding assertion prompts)                          |
++-----------------------------------------------------------------------------------+
+                                           |
+                                           v
++-----------------------------------------------------------------------------------+
+| STAGE 4: SERVING & STREAMING (FastAPI Server)                                     |
+| - REST API: /api/filings, /api/filings/{id}, /api/companies                       |
+| - WebSocket Broadcaster: /ws/feed (Real-time updates to downstream clients)       |
+| - Persistence Layer: SQLite (Filings, Summaries, Execution Logs)                  |
+| - Static File UI Host: Serves dashboard to localhost:8000                         |
++-----------------------------------------------------------------------------------+
+                                           |
+                                           v
++-----------------------------------------------------------------------------------+
+| USER INTERFACE (Minimal Real-Time Dashboard)                                      |
+| - Left Sidebar: Live company feed & filing processing status pills                |
+| - Right Pane: Structured summary view (TL;DR, Guidance, Metrics table, Q&A)       |
+| - Dual Mode: Switch between Markdown formatted view and Raw JSON output           |
++-----------------------------------------------------------------------------------+
+```
+
+---
+
+## 2. Tech Stack Selection & Justification
+
+| Component | Selected Technology | Why Chosen |
+|---|---|---|
+| **Language** | **Python 3.11** | Dominant language for PDF parsing, NLP/LLMs, and rapid async backend prototyping. Preferred by Finosauras. |
+| **Web & WS Server** | **FastAPI + Uvicorn** | High performance async ASGI framework, native WebSocket support, auto-generated OpenAPI documentation. |
+| **Scraper / HTTP** | **httpx / curl_cffi** | Supports async HTTP/2, custom headers, persistent session handling to bypass exchange anti-scraping checks. |
+| **PDF Extraction** | **PyMuPDF (`fitz`)** + **pdfplumber** | 10x faster than PyPDF; provides exact coordinates to prune headers/footers; layout-preserving. |
+| **OCR Fallback** | **pytesseract** | Lightweight, robust local OCR fallback when PDF character density is below threshold. |
+| **LLM Engine** | **Gemini API / Groq / OpenAI** via `pydantic` | Fast structured output generation (`response_schema`), capable of large context handling. |
+| **Database** | **SQLite + aiosqlite** | Zero setup, file-based, perfect for portable one-command evaluation and durable local caching. |
+| **Frontend** | **Tailwind CSS + Vanilla JS** | Zero build step needed (`npm install` not needed for evaluator). Runs straight from browser via FastAPI static mount. |
+
+---
+
+## 3. Database Schema (SQLite)
+
+### Table: `filings`
+- `id` (TEXT, PRIMARY KEY): Unique hash identifier (`hash(company, date, source_url)`).
+- `company_name` (TEXT): Name of listed company (e.g., "Tata Motors Ltd").
+- `nse_symbol` (TEXT): Symbol on NSE (e.g., "TATAMOTORS").
+- `bse_scrip` (TEXT): Scrip code on BSE (e.g., "500570").
+- `quarter` (TEXT): Quarter identifier (e.g., "Q3 FY26").
+- `call_date` (TEXT): Date of the earnings call (YYYY-MM-DD).
+- `source` (TEXT): `"NSE"` | `"BSE"`.
+- `source_url` (TEXT): Direct URL to announcement / attachment.
+- `pdf_path` (TEXT): Local storage path to downloaded PDF.
+- `status` (TEXT): `"DISCOVERED"`, `"EXTRACTED"`, `"SUMMARIZING"`, `"COMPLETED"`, `"FAILED"`.
+- `error_message` (TEXT, NULL): Details in case of failure.
+- `discovered_at` (TIMESTAMP): Detection timestamp.
+- `processed_at` (TIMESTAMP, NULL): Completion timestamp.
+
+### Table: `summaries`
+- `filing_id` (TEXT, PRIMARY KEY, FOREIGN KEY -> `filings.id`)
+- `summary_json` (TEXT): Strict JSON string matching Finosauras schema.
+- `summary_markdown` (TEXT): Human-readable formatted markdown.
+- `model_used` (TEXT): LLM model tag (e.g., `gemini-1.5-flash`).
+- `input_tokens` (INTEGER)
+- `output_tokens` (INTEGER)
+- `created_at` (TIMESTAMP)
+
+---
+
+## 4. App Flow
+
+1. **Daemon Startup (`run.py`)**:
+   - Initializes SQLite database tables.
+   - Spawns background worker thread/task for Stage 1 (Watcher).
+   - Starts FastAPI server on `http://localhost:8000`.
+2. **Watch Cycle (Every 30–60s)**:
+   - Queries exchange announcement endpoints.
+   - Filters out non-transcript announcements.
+   - Checks `filings` table: if already logged, skips. If new, inserts with status `DISCOVERED`.
+3. **Processing Pipeline**:
+   - Downloads PDF to `data/raw_transcripts/{filing_id}.pdf`.
+   - Passes file to Stage 2 (`Extractor`): extracts clean text, strips repeating margins, detects speaker segments. Updates status to `EXTRACTED`.
+   - Passes text to Stage 3 (`Summarizer`): constructs grounded prompt with Pydantic JSON schema. Obtains JSON + Markdown. Updates status to `COMPLETED`.
+4. **Broadcasting & Serving**:
+   - Saves result to `summaries` table.
+   - Sends WebSocket message to all active clients:
+     ```json
+     { "event": "NEW_SUMMARY", "data": { ...schema... } }
+     ```
+   - Client UI receives event and updates live dashboard without page reload.
+
+---
+
+## 5. Security & Authentication
+- **External Exchange Access**: No user authentication required (public disclosures), but strict rate limiting and browser user-agent spoofing are applied.
+- **Application Access**: For this intern take-home assignment, the UI and API are designed for open local inspection by the grading team (`localhost:8000`). If deployment is required, standard HTTP Bearer token or basic auth can be enabled via FastAPI dependency.
+- **API Keys**: All LLM API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`, etc.) are read strictly from `.env` and kept out of Git.
