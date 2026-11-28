@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finosauras Concall Desk — Live NSE &amp; BSE Earnings Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-brand">
+      <span class="brand-mark" aria-hidden="true">F</span>
+      <div>
+        <h1 class="brand-title">Finosauras Concall Desk</h1>
+        <p class="brand-subtitle">NSE &amp; BSE Regulation 30 earnings call stream</p>
+      </div>
+    </div>
+
+    <div class="masthead-controls">
+      <div id="ws-indicator" class="ws-pill ws-connecting" role="status" aria-live="polite">
+        <span class="ws-dot"></span>
+        <span id="ws-label">Connecting stream…</span>
+      </div>
+
+      <button id="replay-demo-btn" class="btn-secondary hidden" type="button">
+        Replay demo stream
+      </button>
+
+      <a href="/docs" target="_blank" rel="noopener" class="masthead-link">API docs</a>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Left Rail: Live Exchange Filing Feed -->
+    <aside class="feed-rail" aria-label="Processed concall filings">
+      <div class="rail-toolbar">
+        <label for="search-input" class="sr-only">Filter companies or tickers</label>
+        <input
+          id="search-input"
+          class="search-field"
+          type="search"
+          placeholder="Search company, NSE symbol, or scrip…"
+          autocomplete="off"
+        />
+
+        <div class="filter-tabs" role="tablist" aria-label="Filter filings by status">
+          <button type="button" class="filter-tab active" data-filter="ALL">All</button>
+          <button type="button" class="filter-tab" data-filter="COMPLETED">Completed</button>
+          <button type="button" class="filter-tab" data-filter="IN_PROGRESS">Processing</button>
+          <button type="button" class="filter-tab" data-filter="FAILED">Rejected</button>
+        </div>
+      </div>
+
+      <div class="rail-summary-bar">
+        <span id="filing-count-label">Loading filings…</span>
+        <span id="watchlist-count-label" class="mono-meta"></span>
+      </div>
+
+      <ul id="filing-list" class="filing-list" role="listbox" aria-label="Concall filings"></ul>
+    </aside>
+
+    <!-- Right Pane: Institutional Grounded Summary Reader -->
+    <section id="reader-pane" class="reader-pane" aria-live="polite">
+      <div id="empty-reader" class="empty-state">
+        <h2 class="serif-heading">Select an earnings call from the live feed</h2>
+        <p>
+          New NSE and BSE concall transcripts appear automatically on the left as they are
+          discovered, extracted, and verified against source figures.
+        </p>
+      </div>
+
+      <article id="summary-article" class="summary-article hidden">
+        <header class="report-header">
+          <div class="report-title-group">
+            <div class="report-identifiers">
+              <span id="report-source-badge" class="exchange-tag">NSE</span>
+              <span id="report-tickers" class="mono-meta"></span>
+              <span id="report-quarter" class="quarter-tag"></span>
+              <span id="report-date" class="mono-meta"></span>
+              <span id="report-sentiment" class="tone-pill"></span>
+            </div>
+            <h2 id="report-company-name" class="report-company-title"></h2>
+            <p id="report-telemetry" class="report-telemetry mono-meta"></p>
+          </div>
+
+          <div class="view-actions">
+            <div class="segmented-tabs" role="tablist" aria-label="Summary display format">
+              <button type="button" class="seg-tab active" data-view="brief">Structured brief</button>
+              <button type="button" class="seg-tab" data-view="markdown">Markdown</button>
+              <button type="button" class="seg-tab" data-view="json">Raw JSON</button>
+            </div>
+            <button id="copy-json-btn" type="button" class="btn-primary">Copy JSON</button>
+          </div>
+        </header>
+
+        <!-- State banner when filing is still in flight or rejected -->
+        <div id="processing-banner" class="state-banner hidden"></div>
+
+        <!-- View 1: Structured Institutional Brief -->
+        <div id="view-brief" class="report-view">
+          <section class="brief-lead-section">
+            <h3>Executive summary</h3>
+            <p id="brief-tldr" class="lead-tldr"></p>
+          </section>
+
+          <section class="ledger-section">
+            <div class="section-header-row">
+              <h3>Key financial and operational metrics</h3>
+              <button id="toggle-quotes-btn" type="button" class="text-action-btn">
+                Show verbatim quotes
+              </button>
+            </div>
+            <div id="metrics-container"></div>
+          </section>
+
+          <div class="two-col-grid">
+            <section class="ledger-section">
+              <h3>Management guidance and outlook</h3>
+              <div id="guidance-container"></div>
+            </section>
+
+            <section class="ledger-section">
+              <h3>Prepared commentary highlights</h3>
+              <ul id="commentary-list" class="clean-bullet-list"></ul>
+            </section>
+          </div>
+
+          <section class="ledger-section">
+            <h3>Segment and vertical performance</h3>
+            <div id="segments-container" class="segments-grid"></div>
+          </section>
+
+          <section class="ledger-section">
+            <h3>Notable analyst Q&amp;A</h3>
+            <div id="qa-container" class="qa-stack"></div>
+          </section>
+
+          <section class="ledger-section">
+            <h3>Risks and headwinds discussed</h3>
+            <ul id="risks-list" class="clean-bullet-list"></ul>
+          </section>
+        </div>
+
+        <!-- View 2: Formatted Markdown View -->
+        <div id="view-markdown" class="report-view hidden">
+          <div id="markdown-rendered" class="markdown-prose"></div>
+        </div>
+
+        <!-- View 3: Raw Machine-Readable JSON Inspector -->
+        <div id="view-json" class="report-view hidden">
+          <pre id="json-pre" class="json-inspector"></pre>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

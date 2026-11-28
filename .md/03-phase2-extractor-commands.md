@@ -24,7 +24,7 @@ Runs `scripts/test_extractor.py` across all PDFs currently stored in `data/raw_t
 Print the first 1,500 characters of cleaned, header/footer-stripped transcript text for a specific company (change `tcs-*.pdf` to `infy-*.pdf`, `hdfcbank-*.pdf`, `maruti-*.pdf`, etc.):
 
 ```powershell
-.\venv\Scripts\python.exe -c "from pathlib import Path; from src.extractor import TranscriptExtractor; r = TranscriptExtractor().extract(next(Path('data/raw_transcripts').glob('tcs-*.pdf'))); print(r.cleaned_text[:1500])"
+.\venv\Scripts\python.exe -c "from pathlib import Path; from src.extractor import TranscriptExtractor; r = TranscriptExtractor().extract(next(Path('data/raw_transcripts').glob('tcs-*.pdf'))); print(r.clean_text[:1500])"
 ```
 
 Inspect individual speaker segments of a transcript:
@@ -99,7 +99,7 @@ Runs `scripts/test_extractor.py` across all 6 PDFs currently in `data/raw_transc
 To print the first 1,500 characters of cleaned, header/footer-stripped text from a specific transcript (e.g., `tcs`):
 
 ```powershell
-.\venv\Scripts\python.exe -c "from pathlib import Path; from src.extractor import TranscriptExtractor; r = TranscriptExtractor().extract(next(Path('data/raw_transcripts').glob('tcs-*.pdf'))); print(r.cleaned_text[:1500])"
+.\venv\Scripts\python.exe -c "from pathlib import Path; from src.extractor import TranscriptExtractor; r = TranscriptExtractor().extract(next(Path('data/raw_transcripts').glob('tcs-*.pdf'))); print(r.clean_text[:1500])"
 ```
 
 ---
