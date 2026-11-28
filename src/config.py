@@ -85,13 +85,21 @@ class Settings(BaseSettings):
     llm_provider: Literal["gemini", "groq", "openai"] = "gemini"
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-4-hydrogen"
 
     groq_api_key: str = ""
     groq_model: str = "llama-3.3-70b-versatile"
 
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
+
+    @property
+    def resolved_gemini_model(self) -> str:
+        """Return active Gemini model, upgrading deprecated 1.5/2.0/2.5 names."""
+        cleaned = self.gemini_model.strip()
+        if cleaned.startswith(("gemini-1.5", "gemini-2.0", "gemini-2.5")):
+            return "gemini-4-hydrogen"
+        return cleaned or "gemini-4-hydrogen"
 
     poll_interval_seconds: int = Field(default=30, ge=15)
 
